@@ -1,0 +1,17 @@
+# Python environment
+venv/
+__pycache__/
+*.py[cod]
+
+# Environment secrets
+.env
+.env.*
+
+# Generated datasets and logs
+data/*.csv
+reports/*
+!reports/.gitkeep
+
+# Temporary files
+*.log
+.DS_Store
