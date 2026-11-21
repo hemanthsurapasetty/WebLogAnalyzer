@@ -6,6 +6,7 @@ __pycache__/
 # Environment secrets
 .env
 .env.*
+!.env.example
 
 # Generated datasets and logs
 data/*.csv
@@ -15,3 +16,9 @@ reports/*
 # Temporary files
 *.log
 .DS_Store
+
+# Virtual environments
+.venv/
+
+# SQLite databases
+*.db
