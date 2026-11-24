@@ -1,6 +1,3 @@
-import os
-from pathlib import Path
-from dotenv import load_dotenv
 from langgraph.graph import START, StateGraph, END
 from langgraph.graph.message import add_messages
 from langchain_groq import ChatGroq
@@ -11,11 +8,6 @@ import aiosqlite
 from PROMPTS import ANALYSIS_INITIAL_PROMPT
 from pydantic import BaseModel, Field
 import operator
-
-# Load environment variables
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-
-DB_PATH = Path(__file__).resolve().parent.parent / "logs.db"
 
 class AnalysisState(TypedDict):
     ip_address: str
@@ -34,36 +26,38 @@ class IndexClass(BaseModel):
 class Description(BaseModel):
     descriptions: list[IndexClass] = Field(description="A complete list of descriptions, one for every single item provided.")
 
-api_key = os.getenv("GROQ_API_KEY")
-model = ChatGroq(model="openai/gpt-oss-120b", api_key=api_key)
+model = ChatGroq(model="openai/gpt-oss-120b", api_key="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")
 structured_model = model.with_structured_output(Description)
 
-async def write_sql(state: LOGSState, db_path: Path = DB_PATH):
+def pass_node(state : LOGSState):
+    return state
+
+async def write_sql(state: LOGSState, db_path: str = "/home/hemanth-royal/Desktop/WebLogAnalyzer/logs.db"):
     # async with automatically manages opening and closing the database connection
     async with aiosqlite.connect(db_path) as db:
         for i in state["data"]:
             ip = i.get("ip_address")
             log_data = i.get("data")
             log_type = i.get("type")
-            log_description = i.get("description")
+            log_descprition = i.get("description")
 
             print("\n-------------entered into sql node------------\n")
-            print(f"ip : {ip} \n log_data : {log_data} \n log_type : {log_type} \n log_desc : {log_description} \n")
+            print(f"ip : {ip} \n log_data : {log_data} \n log_type : {log_type} \n log_desc : {log_descprition} \n")
             
             if log_type == "error":
                 # Await the execution of each query
-                await db.execute("INSERT INTO error_logs(ip_address, data, description) VALUES (?, ?, ?)", (ip, log_data, log_description))
+                await db.execute("INSERT INTO error_logs(ip_address, data, description) VALUES (?, ?, ?)", (ip, log_data, log_descprition))
             elif log_type == "log":
-                await db.execute("INSERT INTO access_logs(ip_address, data, description) VALUES (?, ?, ?)", (ip, log_data, log_description))
+                await db.execute("INSERT INTO ascess_logs(ip_address, data, description) VALUES (?, ?, ?)", (ip, log_data, log_descprition))
                 
         # Await the commit to save all changes to the disk
         await db.commit()
-    print("Successfully written in database✅")
+    print("Sucessfully written in database✅")
         
     return state
 
-# 2. Analysis Node
-async def analysis_node(state: LOGSState):
+# 3. Corrected Analysis Node
+async def anaysis_node(state: LOGSState):
     data_list = state["data"]
     
     # Pre-format the string so the LLM clearly sees the index numbers
@@ -88,14 +82,15 @@ async def analysis_node(state: LOGSState):
         new_item["description"] = match
         updated_data.append(new_item)
 
-        print(f"analyzed_data : {updated_data}\n")
+        print(f"analyisied_data : {updated_data}\n")
     # Overwrite the 'data' array in the state with the newly updated list
     return {"data": updated_data}
 
 graph = StateGraph(LOGSState)
 
-graph.add_node("analysis_node", analysis_node)
+graph.add_node("pass_node", pass_node)
 graph.add_node("write_sql", write_sql)
+graph.add_node("analysis_node", anaysis_node)
 
 graph.add_edge(START, "analysis_node")
 graph.add_edge("analysis_node", "write_sql")
@@ -112,11 +107,24 @@ async def main():
 
     data1 = {"ip_address" : "IP00001", "data" : '"[31/Dec/2025:00:04:20 +0900] "HEAD / HTTP/1.1" 405 0 "https://doktor.tak-cslab.org/" "Mozilla/5.0+(compatible; UptimeRobot/2.0; http://www.uptimerobot.com/)"', "type" : "log"}
     data2 = {"ip_address" : "IP201751", "data" : '2025/03/02 00:00:48 [error] 2662910#2662910: *79491 connect() failed (111: Connection refused) while connecting to upstream,  server: harvest.tak-cslab.org, request: "GET /.env HTTP/1.1", upstream: "https://IP298750:443/.env, host: "IP074724', "type" : "error"}
-    result = await wf.ainvoke({"data": [data2]})
+    result = await wf.ainvoke({"data": [data1,data2]})
     
     # Optional: print the results to verify it worked
     print(result)
 
 # Run the async loop
 if __name__ == "__main__":
+
     asyncio.run(main())
+
+
+    #     ip_address: str
+    # data: str
+    # description: str
+    # type: Literal["log", "error"]
+    # IP143527 - - [31/Dec/2025:00:04:20 +0900] "HEAD / HTTP/1.1" 405 0 "https://doktor.tak-cslab.org/" "Mozilla/5.0+(compatible; UptimeRobot/2.0; http://www.uptimerobot.com/)"
+    # 2025/03/02 00:00:48 [error] 2662910#2662910: *79491 connect() failed (111: Connection refused) while connecting to upstream, client: IP201751, server: harvest.tak-cslab.org, request: "GET /.env HTTP/1.1", upstream: "https://IP298750:443/.env", host: "IP074724"
+
+
+# change and improve system prompt ake it detect mystilinous activities and write a description according to it
+# also thik about knowledge graph
